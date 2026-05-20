@@ -41,3 +41,16 @@ services:
         reservations:
           cpus: "0.5"
           memory: "256M"
+
+  frontend:
+    build:
+      context: ./frontend
+    image: human-presence-frontend:local
+    container_name: human-presence-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      - API_TARGET=http://api:8000
+    depends_on:
+      - api
+    restart: unless-stopped

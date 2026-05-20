@@ -1,85 +1,103 @@
-# Local Human Presence Detection Service
+<p align="center">
+  <img src="frontend/src/assets/hero.png" alt="iHuman" width="180" />
+</p>
 
-A local-first AI HTTP service that detects human presence in images using **YOLOv8n** (person detection) and **CLIP** (open-vocabulary prompt matching). All inference runs on-device via **ONNX Runtime** — no cloud API calls, no data leaves the machine.
+<h1 align="center">iHuman — Local Human Presence Detection</h1>
 
----
-
-## Features
-
-| Endpoint | Description |
-|---|---|
-| `POST /v1/detect/person` | Detect a person in a multipart-uploaded image |
-| `POST /v1/detect/person/url` | Detect a person in an image fetched from a URL |
-| `POST /v1/detect/prompt` | Match an image against a free-text prompt (CLIP) |
-| `GET /health` | Service health, model availability, memory and CPU stats |
-
-- **YOLOv8n / YOLOv9-tiny** — fast, lightweight person detector
-- **CLIP ViT-B/32** — open-vocabulary prompt matching (optional; degrades gracefully)
-- Hexagonal (ports & adapters) architecture — all ML backends are swappable
-- Structured JSON logging via `structlog`
-- Docker + docker-compose with volume-mounted models (weights never baked into the image)
+<p align="center">
+  A fully local AI service that detects human presence and matches visual prompts in images.<br/>
+  All inference runs on-device via <strong>ONNX Runtime</strong> — no cloud calls, no data leaves your machine.
+</p>
 
 ---
 
-## Architecture
+## What is this?
 
-```
-main.py
-└── FastAPI app
-    ├── src/adapters/inbound/http/     # HTTP boundary (routes, schemas, error handlers)
-    ├── src/application/               # Use cases (pure domain logic, no I/O)
-    ├── src/domain/                    # Entities, port protocols, exceptions
-    ├── src/adapters/outbound/         # YOLO, CLIP, OpenCV validator, httpx fetcher
-    └── src/infrastructure/            # Config, DI container, health, logging
-```
+**iHuman** is a two-part application:
+
+- **Backend** — a FastAPI HTTP service that runs [YOLOv8n](https://docs.ultralytics.com/) for fast person detection and [SigLIP SO400M](https://huggingface.co/google/siglip-so400m-patch14-384) (or CLIP ViT-B/32) for open-vocabulary prompt matching, all via ONNX Runtime with no GPU required.
+- **Frontend** — a chat-style web UI (React + Vite + Tailwind) where you upload an image, ask "is there a person?" or type any visual prompt, and get an instant confidence-scored answer.
+
+**Use cases:** smart home presence sensing, security camera analysis, accessibility tooling, or any scenario where you need local, private vision inference.
 
 ---
 
-## Quickstart
+## Quick Start (Docker Compose)
 
-### 1. Get the model weights
+This is the recommended way to run both services together.
 
-Install the export dependencies once (not needed at inference time):
+### Prerequisites
+
+- [Docker Desktop](https://www.docker.com/products/docker-desktop/) (with Compose v2)
+- Model weights in `backend/models/` (see step 1 below)
+
+### 1. Download model weights
+
+Run this once to export the ONNX models into `backend/models/`:
 
 ```bash
-pip install ultralytics transformers torch torchvision
-python models/download_models.py          # exports YOLO + CLIP
-python models/download_models.py --skip-clip  # YOLO only (prompt endpoint degrades)
+cd backend
+pip install ultralytics transformers torch torchvision sentencepiece
+python models/download_models.py
 ```
 
-This places the following files into `models/`:
-
-| File | Size | Required for |
+| File | Size | Used for |
 |---|---|---|
 | `yolov8n.onnx` | ~6 MB | Person detection |
-| `clip_vision.onnx` | ~340 MB | Prompt detection |
-| `clip_text.onnx` | ~250 MB | Prompt detection |
-| `clip_tokenizer.json` | ~1 MB | Prompt detection |
+| `siglip_vision.onnx` | ~350 MB | Prompt detection (default) |
+| `siglip_text.onnx` | ~300 MB | Prompt detection (default) |
+| `siglip_tokenizer.model` | ~1 MB | Prompt detection |
 
-### 2. Configure the environment
+> CLIP models (`clip_vision.onnx`, `clip_text.onnx`, `clip_tokenizer.json`) are the legacy fallback. Skip them unless you set `PROMPT_MODEL=clip`.
 
-```bash
-cp .env.example .env
-# Edit .env if you need to change paths or thresholds
-```
-
-### 3a. Run locally (Python 3.11+)
+### 2. Configure environment
 
 ```bash
-pip install -r requirements-dev.txt
-PYTHONPATH=. uvicorn main:app --reload
+cp backend/.env.example backend/.env
+# The defaults work out of the box — edit only if needed
 ```
 
-Service is available at <http://localhost:8000>.  
-API docs: <http://localhost:8000/docs>
-
-### 3b. Run with Docker Compose
+### 3. Build and run
 
 ```bash
 docker compose up --build
 ```
 
-The `models/` directory is bind-mounted read-only into the container — weights are never baked into the image.
+Both services start in the background on the first run. Subsequent starts skip the rebuild:
+
+```bash
+docker compose up -d
+```
+
+To stop everything:
+
+```bash
+docker compose down
+```
+
+---
+
+## Accessing the Services
+
+Once running, open these in your browser or terminal:
+
+| Service | URL | Description |
+|---|---|---|
+| **Frontend UI** | [http://localhost:5173](http://localhost:5173) | Chat-style image detection interface |
+| **Backend API** | [http://localhost:8000](http://localhost:8000) | FastAPI HTTP service |
+| **API Docs (Swagger)** | [http://localhost:8000/docs](http://localhost:8000/docs) | Interactive API reference |
+| **Health check** | [http://localhost:8000/health](http://localhost:8000/health) | Service status and model availability |
+
+---
+
+## Using the Frontend
+
+1. Open [http://localhost:5173](http://localhost:5173)
+2. Click the image icon in the input bar to upload an image (or paste a URL)
+3. Either:
+   - Click **Detect Human** to run YOLOv8n person detection
+   - Type a prompt like `"a dog"` or `"fire in the background"` and hit send — SigLIP handles it
+4. The result shows a confidence bar and whether the subject was detected
 
 ---
 
@@ -87,15 +105,12 @@ The `models/` directory is bind-mounted read-only into the container — weights
 
 ### `POST /v1/detect/person`
 
-Detect whether a person is present in a multipart-uploaded image.
+Detect whether a person is present in an uploaded image.
 
-**Request** — `multipart/form-data`
-
-| Field | Type | Description |
-|---|---|---|
-| `file` | file | JPEG, PNG, or WebP image (max 10 MB) |
-
-**Response** — `application/json`
+```bash
+curl -X POST http://localhost:8000/v1/detect/person \
+     -F "file=@photo.jpg"
+```
 
 ```json
 {
@@ -106,28 +121,11 @@ Detect whether a person is present in a multipart-uploaded image.
 }
 ```
 
-**Example**
-
-```bash
-curl -X POST http://localhost:8000/v1/detect/person \
-     -F "file=@photo.jpg"
-```
-
 ---
 
 ### `POST /v1/detect/person/url`
 
-Detect a person in an image fetched from a URL.
-
-**Request** — `application/json`
-
-```json
-{ "image_url": "https://example.com/photo.jpg" }
-```
-
-**Response** — same as `/v1/detect/person`
-
-**Example**
+Same as above but fetches the image from a URL.
 
 ```bash
 curl -X POST http://localhost:8000/v1/detect/person/url \
@@ -139,150 +137,147 @@ curl -X POST http://localhost:8000/v1/detect/person/url \
 
 ### `POST /v1/detect/prompt`
 
-Match an image against an open-vocabulary text prompt using CLIP.
+Match an image against any free-text visual prompt using SigLIP.
 
-**Request** — `multipart/form-data`
-
-| Field | Type | Description |
-|---|---|---|
-| `file` | file | JPEG, PNG, or WebP image (max 10 MB) |
-| `prompt` | string | Natural-language query, e.g. `"contains a dog"` (max 256 chars) |
-
-**Response** — `application/json`
+```bash
+curl -X POST http://localhost:8000/v1/detect/prompt \
+     -F "file=@photo.jpg" \
+     -F "prompt=a person wearing a red jacket"
+```
 
 ```json
 {
   "matched": true,
   "confidence": 0.73,
-  "prompt": "contains a dog",
-  "model": "clip-vit-b32",
+  "prompt": "a person wearing a red jacket",
+  "model": "siglip-so400m",
   "latency_ms": 95.3
 }
 ```
 
-> **Note:** When CLIP model files are absent, this endpoint returns `matched: false` with `confidence: 0.0` and `model: "none"` instead of failing. Run `download_models.py` to enable full prompt detection.
-
-**Example**
-
-```bash
-curl -X POST http://localhost:8000/v1/detect/prompt \
-     -F "file=@photo.jpg" \
-     -F "prompt=contains a dog"
-```
+> When model files are absent the endpoint returns `matched: false` with `confidence: 0.0` and `model: "none"` rather than failing hard.
 
 ---
 
 ### `GET /health`
 
-Returns service readiness, model availability, and runtime stats.
+```bash
+curl http://localhost:8000/health
+```
 
 ```json
 {
   "status": "healthy",
   "uptime_seconds": 120.4,
   "version": "0.1.0",
-  "environment": "development",
   "models": [
     { "name": "yolov8n", "file_exists": true, "loaded": true },
-    { "name": "clip_vision", "file_exists": false, "loaded": false }
+    { "name": "siglip_vision", "file_exists": true, "loaded": true }
   ],
   "memory_mb": 210.3,
-  "cpu_percent": 4.2,
-  "python_version": "3.11.9",
-  "platform": "Linux-6.8.0"
+  "cpu_percent": 4.2
 }
 ```
 
 | `status` | Meaning |
 |---|---|
-| `healthy` | All configured models available |
-| `degraded` | Service running but some optional models missing |
+| `healthy` | All configured models loaded |
+| `degraded` | Service running but some optional models are missing |
+
+---
+
+## Running Without Docker
+
+### Backend
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+cp .env.example .env
+PYTHONPATH=. uvicorn main:app --reload
+# → http://localhost:8000
+```
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+# → http://localhost:5173
+```
+
+The frontend's Vite dev server automatically proxies `/v1` and `/health` to `http://localhost:8000`.
 
 ---
 
 ## Configuration
 
-All settings are read from environment variables (or `.env`). See `.env.example` for the full list.
+All backend settings are read from environment variables or `backend/.env`.
 
 | Variable | Default | Description |
 |---|---|---|
 | `APP_ENV` | `development` | `development` / `staging` / `production` |
 | `LOG_LEVEL` | `INFO` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
-| `LOG_FORMAT` | `json` | `json` (structured) or `text` (human-readable) |
+| `PROMPT_MODEL` | `siglip` | `siglip` (recommended) or `clip` (legacy) |
 | `YOLO_MODEL_PATH` | `models/yolov8n.onnx` | Path to YOLO ONNX file |
-| `CLIP_VISION_MODEL_PATH` | `models/clip_vision.onnx` | Path to CLIP vision encoder |
-| `CLIP_TEXT_MODEL_PATH` | `models/clip_text.onnx` | Path to CLIP text encoder |
-| `CLIP_TOKENIZER_PATH` | `models/clip_tokenizer.json` | Path to HuggingFace tokenizer JSON |
+| `SIGLIP_VISION_MODEL_PATH` | `models/siglip_vision.onnx` | SigLIP vision encoder |
+| `SIGLIP_TEXT_MODEL_PATH` | `models/siglip_text.onnx` | SigLIP text encoder |
 | `PERSON_CONFIDENCE_THRESHOLD` | `0.45` | Min YOLO score to declare a person present |
-| `PROMPT_CONFIDENCE_THRESHOLD` | `0.25` | Min CLIP similarity to declare a match |
-| `YOLO_INPUT_SIZE` | `640` | YOLO input resolution in pixels |
+| `PROMPT_CONFIDENCE_THRESHOLD` | `0.025` | Min SigLIP score to declare a prompt match |
 | `MAX_IMAGE_BYTES` | `10485760` | Upload size cap (10 MB) |
-| `URL_FETCH_TIMEOUT_SECONDS` | `10.0` | HTTP timeout for URL image fetches |
-| `URL_MAX_REDIRECTS` | `3` | Max HTTP redirects for URL fetches |
-| `ONNX_INTRA_OP_THREADS` | `1` | ONNX intra-op thread count |
-| `ONNX_INTER_OP_THREADS` | `1` | ONNX inter-op thread count |
+| `ONNX_INTRA_OP_THREADS` | `1` | CPU threads per ONNX op |
+
+See `backend/.env.example` for the full list.
+
+---
+
+## Architecture
+
+```
+iHuman/
+├── backend/                        # FastAPI + ONNX inference service
+│   ├── main.py                     # App entry point
+│   ├── src/
+│   │   ├── domain/                 # Entities, port interfaces, exceptions
+│   │   ├── application/            # Use cases (pure logic, no I/O)
+│   │   ├── adapters/
+│   │   │   ├── inbound/http/       # Routes, request/response schemas
+│   │   │   └── outbound/           # YOLO, SigLIP, CLIP, image validator, URL fetcher
+│   │   └── infrastructure/         # Config, DI container, health, logging
+│   ├── models/                     # ONNX weights (not committed to git)
+│   ├── Dockerfile
+│   └── tests/
+│       ├── unit/
+│       └── integration/
+├── frontend/                       # React + Vite + Tailwind chat UI
+│   ├── src/
+│   │   ├── App.tsx
+│   │   ├── api.ts                  # HTTP client for the backend
+│   │   └── components/
+│   └── Dockerfile
+└── docker-compose.yml
+```
+
+The backend follows a **hexagonal (ports & adapters)** architecture — every ML backend (YOLO, SigLIP, CLIP) is behind a port interface and can be swapped without touching the application layer.
 
 ---
 
 ## Development
 
-### Install dev dependencies
+### Run tests (backend)
 
 ```bash
-pip install -r requirements-dev.txt
-```
-
-### Run tests
-
-```bash
+cd backend
 PYTHONPATH=. pytest
-```
-
-With coverage:
-
-```bash
 PYTHONPATH=. pytest --cov=src --cov-report=term-missing
 ```
 
-### Lint and format
+### Lint and format (backend)
 
 ```bash
 ruff check .
 ruff format .
-```
-
-### Project layout
-
-```
-.
-├── main.py                         # App entry point
-├── pyproject.toml                  # Project metadata and tool config
-├── requirements.txt                # Runtime dependencies
-├── requirements-dev.txt            # Dev + test dependencies
-├── .env.example                    # Environment variable reference
-├── Dockerfile                      # Multi-stage production image
-├── docker-compose.yml              # Local dev / integration stack
-├── models/                         # ONNX weights (not committed)
-│   ├── .gitkeep
-│   ├── download_models.py          # Export script
-│   ├── yolov8n.onnx                # (after running download_models.py)
-│   ├── clip_vision.onnx
-│   ├── clip_text.onnx
-│   └── clip_tokenizer.json
-├── src/
-│   ├── domain/                     # Entities, port protocols, exceptions
-│   ├── application/                # Use cases
-│   ├── adapters/
-│   │   ├── inbound/http/           # FastAPI routes, schemas, error handlers
-│   │   └── outbound/               # YOLO, CLIP, validator, URL fetcher
-│   └── infrastructure/             # Config, DI container, health, logging
-└── tests/
-    ├── conftest.py
-    ├── unit/
-    │   ├── domain/
-    │   ├── application/
-    │   └── adapters/
-    └── integration/
 ```
 
 ---
