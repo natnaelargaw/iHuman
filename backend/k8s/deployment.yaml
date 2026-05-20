@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: human-presence-service
+  namespace: inference
+  labels:
+    app: human-presence-service
+    version: "0.1.0"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: human-presence-service
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: human-presence-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8000"
+        prometheus.io/path: "/health"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+
+      # Init container ensures models are present before serving
+      initContainers:
+        - name: model-check
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              echo "Verifying model files..."
+              test -f /models/yolov8n.onnx || { echo "ERROR: yolov8n.onnx not found"; exit 1; }
+              echo "Model files OK"
+          volumeMounts:
+            - name: models
+              mountPath: /models
+              readOnly: true
+
+      containers:
+        - name: api
+          image: your-registry/human-presence-service:0.1.0
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+              name: http
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: human-presence-config
+          volumeMounts:
+            - name: models
+              mountPath: /app/models
+              readOnly: true
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "256Mi"
+            limits:
+              cpu: "2000m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
+      volumes:
+        - name: models
+          # In production: use a PersistentVolumeClaim or a CSI driver
+          # that pulls model artifacts from object storage (S3, GCS, etc.)
+          persistentVolumeClaim:
+            claimName: model-weights-pvc
+
+      terminationGracePeriodSeconds: 30

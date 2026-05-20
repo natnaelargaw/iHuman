@@ -1,0 +1,43 @@
+version: "3.9"
+
+services:
+  api:
+    build:
+      context: ./backend
+      target: runtime
+    image: human-presence-service:local
+    container_name: human-presence-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend/models:/app/models:ro
+    env_file:
+      - ./backend/.env
+    environment:
+      - APP_ENV=development
+      - LOG_FORMAT=text
+      - YOLO_MODEL_PATH=/app/models/yolov8n.onnx
+      - PROMPT_MODEL=siglip
+      - SIGLIP_VISION_MODEL_PATH=/app/models/siglip_vision.onnx
+      - SIGLIP_TEXT_MODEL_PATH=/app/models/siglip_text.onnx
+      - SIGLIP_TOKENIZER_PATH=/app/models/siglip_tokenizer.model
+      - PROMPT_CONFIDENCE_THRESHOLD=0.025
+      - CLIP_VISION_MODEL_PATH=/app/models/clip_vision.onnx
+      - CLIP_TEXT_MODEL_PATH=/app/models/clip_text.onnx
+      - CLIP_TOKENIZER_PATH=/app/models/clip_tokenizer.json
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: "2G"
+        reservations:
+          cpus: "0.5"
+          memory: "256M"

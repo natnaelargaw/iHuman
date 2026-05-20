@@ -1,0 +1,354 @@
+You are a principal-level backend engineer and AI systems architect.
+
+Your task is to design and implement a production-grade backend service with extremely clean architecture, strong engineering decisions, excellent modularity, and realistic deployment constraints.
+
+The service must be intentionally designed the same way a very strong senior engineer at a top-tier company would build it.
+
+====================================================
+PROJECT GOAL
+====================================================
+
+Build a local-first AI backend service that:
+
+1. Accepts an image via:
+   - multipart upload
+   - image URL
+
+2. Determines whether the image contains a person
+
+3. Returns:
+   - contains_person (boolean)
+   - confidence score (0-1)
+   - latency metrics
+   - model metadata
+
+4. Runs FULLY LOCALLY
+   - NO external APIs
+   - NO cloud inference
+   - NO OpenAI/Vision APIs
+   - everything must execute on-device or locally
+
+5. Must realistically support MOBILE deployment constraints:
+   - low RAM usage
+   - low CPU usage
+   - fast cold start
+   - lightweight inference
+   - optimized for edge/mobile CPUs
+   - low latency
+
+====================================================
+BONUS REQUIREMENT (IMPORTANT)
+====================================================
+
+Add a SECOND detection mode:
+
+Promptable / Open-Vocabulary Detection
+
+Examples:
+- "contains a person"
+- "contains exposed skin"
+- "contains a dog"
+- "contains weapon"
+- "contains food"
+
+The architecture MUST support:
+- swapping models
+- adding future multimodal models
+- different inference engines
+- quantized mobile models
+
+The implementation should separate:
+- fixed person detection
+- promptable semantic detection
+
+using clean abstraction layers.
+
+====================================================
+ARCHITECTURE REQUIREMENTS
+====================================================
+
+The solution MUST follow:
+
+HEXAGONAL ARCHITECTURE (Ports & Adapters)
+
+Use proper layers:
+
+/domain
+/application
+/adapters
+/infrastructure
+
+Dependency direction MUST point inward.
+
+The domain layer must NEVER depend on:
+- FastAPI
+- ONNXRuntime
+- OpenCV
+- infrastructure details
+
+====================================================
+TECH STACK
+====================================================
+
+Use:
+
+- Python 3.11+
+- FastAPI
+- Pydantic v2
+- ONNX Runtime
+- OpenCV (headless)
+- NumPy
+
+Optional:
+- TFLite
+- MobileCLIP
+- SigLIP
+- quantized ONNX
+- ultralytics export pipeline
+
+====================================================
+ENGINEERING EXPECTATIONS
+====================================================
+
+Write code like a highly experienced engineer.
+
+The implementation should emphasize:
+
+- readability
+- simplicity
+- maintainability
+- scalability
+- extensibility
+- separation of concerns
+- realistic production design
+- defensive programming
+- observability
+- testability
+
+Avoid:
+- overengineering
+- magic globals
+- god classes
+- framework coupling
+- deeply nested abstractions
+- unnecessary inheritance
+
+Prefer:
+- composition
+- small interfaces
+- explicit contracts
+- dependency inversion
+- cohesive modules
+
+====================================================
+DELIVERABLES
+====================================================
+
+Generate a COMPLETE project.
+
+Include:
+
+1. Full directory structure
+
+2. All source files
+
+3. Complete implementations
+
+4. README.md
+
+5. Dockerfile
+
+6. docker-compose.yml
+
+7. .env.example
+
+8. Unit tests
+
+9. Example requests
+
+10. Model setup instructions
+
+11. Performance optimization notes
+
+12. Mobile deployment notes
+
+13. Future extensibility notes
+
+====================================================
+API REQUIREMENTS
+====================================================
+
+Implement endpoints:
+
+POST /v1/detect/person
+- multipart image upload
+
+POST /v1/detect/person/url
+- JSON body with image_url
+
+POST /v1/detect/prompt
+- multipart image upload
+- accepts prompt string
+
+GET /health
+
+====================================================
+RESPONSE FORMAT
+====================================================
+
+Person detection response:
+
+{
+  "contains_person": true,
+  "confidence": 0.91,
+  "model": "yolo-onnx-person-detector",
+  "latency_ms": 41.2
+}
+
+Prompt detection response:
+
+{
+  "matched": true,
+  "confidence": 0.82,
+  "prompt": "contains exposed skin",
+  "model": "mobileclip-onnx",
+  "latency_ms": 58.1
+}
+
+====================================================
+MODEL REQUIREMENTS
+====================================================
+
+The default person detector should use:
+
+- lightweight YOLO nano model
+OR
+- MobileNet SSD
+OR
+- equivalent mobile-efficient detector
+
+The model MUST:
+- run locally
+- be ONNX-compatible
+- support CPU inference
+- be suitable for mobile devices
+
+The code MUST:
+- NOT download models during runtime
+- assume models are mounted locally
+- support configurable model paths
+
+====================================================
+PROMPTABLE DETECTION REQUIREMENTS
+====================================================
+
+For open-vocabulary support:
+
+Design a separate adapter abstraction.
+
+Example interface:
+
+PromptableDetectorPort
+
+The implementation should support future replacement with:
+- MobileCLIP
+- SigLIP
+- Florence
+- NanoOWL
+- quantized multimodal models
+
+Even if a lightweight placeholder implementation is used initially,
+the architecture MUST be production-ready.
+
+====================================================
+PERFORMANCE REQUIREMENTS
+====================================================
+
+Optimize for:
+- low memory allocations
+- minimal image copies
+- reduced preprocessing overhead
+- single-thread mobile inference
+- configurable input resolution
+- quantized models
+- fast startup
+
+Use:
+- ONNX Runtime session optimization
+- thread tuning
+- lazy loading where appropriate
+
+====================================================
+SECURITY REQUIREMENTS
+====================================================
+
+Validate:
+- content type
+- image size
+- malformed images
+- URL fetching limits
+- timeout handling
+
+Prevent:
+- oversized uploads
+- invalid formats
+- excessive memory usage
+
+====================================================
+TESTING REQUIREMENTS
+====================================================
+
+Add:
+- unit tests
+- use-case tests
+- adapter tests
+- validation tests
+
+Prefer:
+- isolated business logic tests
+- fake adapters
+- dependency injection
+
+====================================================
+CODE STYLE REQUIREMENTS
+====================================================
+
+The code should look like:
+- clean
+- deliberate
+- senior-level
+- production-ready
+
+Add:
+- type hints everywhere
+- meaningful naming
+- concise comments only where valuable
+- docstrings for interfaces and important modules
+
+Avoid:
+- tutorial-style code
+- toy examples
+- excessive comments
+- giant files
+
+====================================================
+IMPORTANT
+====================================================
+
+Do NOT create a toy demo.
+
+Create a REALISTIC service architecture that could actually evolve into production.
+
+The code should feel like something built by:
+- a senior backend engineer
+- an ML platform engineer
+- an edge AI engineer
+
+The final implementation should be:
+- modular
+- elegant
+- extensible
+- operationally realistic
+- easy to reason about
+
+Now generate the FULL implementation.

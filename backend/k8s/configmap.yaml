@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: human-presence-config
+  namespace: inference
+data:
+  APP_ENV: "production"
+  LOG_LEVEL: "INFO"
+  LOG_FORMAT: "json"
+  YOLO_MODEL_PATH: "/app/models/yolov8n.onnx"
+  CLIP_VISION_MODEL_PATH: "/app/models/clip_vision.onnx"
+  CLIP_TEXT_MODEL_PATH: "/app/models/clip_text.onnx"
+  CLIP_TOKENIZER_PATH: "/app/models/clip_tokenizer.json"
+  PERSON_CONFIDENCE_THRESHOLD: "0.45"
+  YOLO_INPUT_SIZE: "640"
+  ONNX_INTRA_OP_THREADS: "1"
+  ONNX_INTER_OP_THREADS: "1"
+  MAX_IMAGE_BYTES: "10485760"
+  URL_FETCH_TIMEOUT_SECONDS: "10"
+  URL_MAX_REDIRECTS: "3"
+  PROMPT_CONFIDENCE_THRESHOLD: "0.25"
+  PROMPT_MAX_LENGTH: "256"
