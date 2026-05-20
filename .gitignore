@@ -203,6 +203,15 @@ cython_debug/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
 
+# ML model weights — never commit; download via scripts/download_models.sh
+*.onnx
+*.npy
+*.pt
+*.bin
+*.safetensors
+backend/models/*
+!backend/models/.gitkeep
+
 # Ruff stuff:
 .ruff_cache/
 
